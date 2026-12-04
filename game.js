@@ -15,7 +15,6 @@
   const pauseBtn = document.getElementById("pauseBtn");
   const difficultyEl = document.getElementById("difficulty");
   const diffButtons = Array.from(document.querySelectorAll("[data-diff]"));
-  const dpad = document.getElementById("dpad");
   const muteBtn = document.getElementById("muteBtn");
   const nameField = document.getElementById("nameField");
   const nameInput = document.getElementById("nameInput");
@@ -37,13 +36,6 @@
     easy: { base: 170, speedup: 1, min: 95, label: "Easy" },
     normal: { base: 120, speedup: 3, min: 55, label: "Normal" },
     hard: { base: 75, speedup: 4, min: 40, label: "Hard" },
-  };
-
-  const DIRS = {
-    up: [0, -1],
-    down: [0, 1],
-    left: [-1, 0],
-    right: [1, 0],
   };
 
   // --- State ---
@@ -580,15 +572,6 @@
       default:
         return;
     }
-  });
-
-  // --- Touch: on-screen D-pad ---
-  dpad.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-dir]");
-    if (!btn) return;
-    const [dx, dy] = DIRS[btn.dataset.dir];
-    if (!running) startGame();
-    setDirection(dx, dy);
   });
 
   // --- Touch: swipe on the board ---
