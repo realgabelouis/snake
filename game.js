@@ -17,6 +17,15 @@
   const diffButtons = Array.from(document.querySelectorAll("[data-diff]"));
   const dpad = document.getElementById("dpad");
   const muteBtn = document.getElementById("muteBtn");
+  const nameField = document.getElementById("nameField");
+  const nameInput = document.getElementById("nameInput");
+  const asLine = document.getElementById("asLine");
+  const asName = document.getElementById("asName");
+  const changeNameBtn = document.getElementById("changeNameBtn");
+  const leaderboardBtn = document.getElementById("leaderboardBtn");
+  const leaderboardEl = document.getElementById("leaderboard");
+  const leaderboardList = document.getElementById("leaderboardList");
+  const clearBoardBtn = document.getElementById("clearBoardBtn");
 
   // --- Config ---
   const COLS = 20;
@@ -50,6 +59,17 @@
   const LEAF_COUNT = 16;
   const LEAF_COLORS = ["#c98a4b", "#b56a34", "#8a5a2b", "#d9a860", "#9fae4a"];
 
+  // --- Name + leaderboard ---
+  // The name is asked once per session and retained until refresh; the
+  // leaderboard is persisted across refreshes in localStorage.
+  let playerName = "";
+  let nameCaptured = false; // only prompt for a name once, until refresh
+  let lastRank = null;
+  let leaderboard = [];
+  const LB_KEY = "snake_leaderboard";
+  const NAME_KEY = "snake_name";
+  const LB_MAX = 10;
+
   // --- Safe storage ---
   // localStorage throws on file:// in some browsers (notably Safari on macOS).
   // Guard it so the game still runs if storage is unavailable.
@@ -71,6 +91,103 @@
 
   best = Number(safeGet("snake_best", 0));
   bestEl.textContent = best;
+
+  // --- Leaderboard + name ---
+  function loadLeaderboard() {
+    try {
+      const parsed = JSON.parse(safeGet(LB_KEY, "[]"));
+      leaderboard = Array.isArray(parsed)
+        ? parsed.filter(
+            (e) => e && typeof e.name === "string" && Number.isFinite(e.score)
+          )
+        : [];
+    } catch (e) {
+      leaderboard = [];
+    }
+  }
+
+  function saveLeaderboard() {
+    safeSet(LB_KEY, JSON.stringify(leaderboard));
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
+  }
+
+  function renderLeaderboard() {
+    if (!leaderboard.length) {
+      leaderboardList.innerHTML =
+        '<div class="lb-empty">No scores yet — be the first on the board!</div>';
+      return;
+    }
+    leaderboardList.innerHTML = leaderboard
+      .map((e, i) => {
+        const name = escapeHtml(e.name);
+        const diff = escapeHtml(e.difficulty || "");
+        const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
+        return (
+          '<div class="lb-row">' +
+          '<span class="lb-rank">' +
+          medal +
+          "</span>" +
+          '<span class="lb-name" title="' +
+          name +
+          '">' +
+          name +
+          "</span>" +
+          '<span class="lb-diff">' +
+          diff +
+          "</span>" +
+          '<span class="lb-score">' +
+          e.score +
+          "</span>" +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  // Record a finished game; returns the new board rank, or null if it didn't place.
+  function submitScore() {
+    if (score <= 0) return null;
+    const entry = {
+      name: playerName || "Player",
+      score: score,
+      difficulty: DIFFICULTIES[difficulty].label,
+    };
+    leaderboard.push(entry);
+    leaderboard.sort((a, b) => b.score - a.score);
+    leaderboard = leaderboard.slice(0, LB_MAX);
+    saveLeaderboard();
+    renderLeaderboard();
+    const idx = leaderboard.indexOf(entry);
+    return idx >= 0 ? idx + 1 : null;
+  }
+
+  // Lock in the name for this session; only prompts the first time.
+  function captureName() {
+    if (nameCaptured) return;
+    const typed = (nameInput.value || "").trim().slice(0, 16);
+    playerName = typed || safeGet(NAME_KEY, "") || "Player";
+    safeSet(NAME_KEY, playerName);
+    asName.textContent = playerName;
+    nameCaptured = true;
+  }
+
+  // Show the name input once per session, then the retained "Playing as" line.
+  function applyNameBlock() {
+    if (nameCaptured) {
+      nameField.classList.add("hidden");
+      asName.textContent = playerName;
+      asLine.classList.remove("hidden");
+    } else {
+      asLine.classList.add("hidden");
+      nameInput.value = playerName || "";
+      nameField.classList.remove("hidden");
+    }
+  }
 
   // --- Audio (Web Audio API; no audio files needed) ---
   let audioCtx = null;
@@ -319,6 +436,7 @@
 
   function startGame() {
     ensureAudio();
+    captureName();
     reset();
     overlay.classList.add("hidden");
     running = true;
@@ -336,6 +454,7 @@
       safeSet("snake_best", String(best));
       bestEl.textContent = best;
     }
+    lastRank = submitScore();
     showOverlay("over");
   }
 
@@ -358,22 +477,29 @@
       overlayText.textContent = "Take a breath. Press P or Space to resume.";
       startBtn.textContent = "Resume";
       difficultyEl.style.display = "none";
+      nameField.classList.add("hidden");
+      asLine.classList.add("hidden");
     } else if (state === "over") {
       overlayTitle.textContent = "Game Over";
-      overlayText.textContent =
+      let msg =
         "You scored " +
         score +
         " on " +
         DIFFICULTIES[difficulty].label +
-        ". Press restart or hit Space to play again.";
+        ".";
+      if (lastRank) msg += " You're #" + lastRank + " on the board!";
+      msg += " Press restart or Space to play again.";
+      overlayText.textContent = msg;
       startBtn.textContent = "Play Again";
       difficultyEl.style.display = "";
+      applyNameBlock();
     } else {
       overlayTitle.textContent = "Ready?";
       overlayText.textContent =
         "Eat the food, grow longer, and don't hit the walls or yourself.";
       startBtn.textContent = "Start";
       difficultyEl.style.display = "";
+      applyNameBlock();
     }
     overlay.classList.remove("hidden");
   }
@@ -424,6 +550,8 @@
 
   // --- Keyboard ---
   document.addEventListener("keydown", function (e) {
+    // Let the name field handle its own typing (spaces, Enter, etc.).
+    if (e.target === nameInput) return;
     ensureAudio();
     switch (e.key) {
       case "ArrowUp":
@@ -506,11 +634,43 @@
     if (!muted) ensureAudio();
   });
 
+  // Enter in the name field starts the game.
+  nameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      startGame();
+    }
+  });
+
+  // "Change" re-opens the name prompt for this session.
+  changeNameBtn.addEventListener("click", () => {
+    nameCaptured = false;
+    applyNameBlock();
+    nameInput.focus();
+  });
+
+  // Toggle the leaderboard panel.
+  leaderboardBtn.addEventListener("click", () => {
+    const hidden = leaderboardEl.classList.toggle("hidden");
+    leaderboardBtn.textContent = hidden ? "🏆 Leaderboard" : "🏆 Hide scores";
+    renderLeaderboard();
+  });
+
+  // Wipe the persisted leaderboard.
+  clearBoardBtn.addEventListener("click", () => {
+    leaderboard = [];
+    saveLeaderboard();
+    renderLeaderboard();
+  });
+
   // --- Boot ---
+  loadLeaderboard();
+  playerName = safeGet(NAME_KEY, "");
   loadColors();
   bgCanvas = buildBackground();
   initLeaves();
   muteBtn.textContent = muted ? "🔇 Muted" : "🔊 Sound";
+  renderLeaderboard();
   reset();
   showOverlay("ready");
   requestAnimationFrame(frame);
