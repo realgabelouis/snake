@@ -603,6 +603,26 @@
     { passive: false }
   );
 
+  // --- Mouse: move the cursor to steer (no click needed) ---
+  // Routed through setDirection, so the 180°-turn guard applies here too.
+  let mouseLast = null;
+  canvas.addEventListener("mousemove", (e) => {
+    if (!mouseLast) {
+      mouseLast = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    const dx = e.clientX - mouseLast.x;
+    const dy = e.clientY - mouseLast.y;
+    const THRESHOLD = 12; // ignore sub-threshold jitter
+    if (Math.abs(dx) < THRESHOLD && Math.abs(dy) < THRESHOLD) return;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      setDirection(dx > 0 ? 1 : -1, 0);
+    } else {
+      setDirection(0, dy > 0 ? 1 : -1);
+    }
+    mouseLast = { x: e.clientX, y: e.clientY };
+  });
+
   // --- Buttons ---
   startBtn.addEventListener("click", () => {
     if (paused) togglePause();
