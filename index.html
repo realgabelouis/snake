@@ -457,7 +457,8 @@
         }
 
         function buildBackground() {
-          // Render a static forest-floor once; blit it every frame for a natural backdrop.
+          // Offscreen canvas we blit every frame. Start with a gradient fallback so the
+          // board isn't blank before the scene image has loaded.
           const bg = document.createElement("canvas");
           bg.width = canvas.width;
           bg.height = canvas.height;
@@ -465,73 +466,40 @@
           const W = bg.width;
           const H = bg.height;
 
-          // Base: dappled-light forest floor, deeper toward the bottom.
+          // Darken + vignette so the snake, food, and leaves stay readable over a bright photo.
+          function shade(gx) {
+            gx.fillStyle = "rgba(8, 14, 8, 0.38)";
+            gx.fillRect(0, 0, W, H);
+            const vg = gx.createRadialGradient(W / 2, H / 2, H * 0.20, W / 2, H / 2, H * 0.78);
+            vg.addColorStop(0, "rgba(0, 0, 0, 0)");
+            vg.addColorStop(1, "rgba(0, 0, 0, 0.45)");
+            gx.fillStyle = vg;
+            gx.fillRect(0, 0, W, H);
+          }
+
+          // Fallback fill (visible only until the image finishes loading).
           const grad = g.createLinearGradient(0, 0, 0, H);
-          grad.addColorStop(0, "#16301f");
-          grad.addColorStop(0.5, "#0f2016");
-          grad.addColorStop(1, "#081109");
+          grad.addColorStop(0, "#3aa0d8");
+          grad.addColorStop(0.55, "#6fbf57");
+          grad.addColorStop(1, "#3f7a2f");
           g.fillStyle = grad;
           g.fillRect(0, 0, W, H);
+          shade(g);
 
-          // Patches of dappled sunlight.
-          for (let i = 0; i < 6; i++) {
-            const cx = Math.random() * W;
-            const cy = Math.random() * H * 0.6;
-            const r = 30 + Math.random() * 60;
-            const sun = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-            sun.addColorStop(0, "rgba(180, 210, 140, 0.10)");
-            sun.addColorStop(1, "rgba(180, 210, 140, 0)");
-            g.fillStyle = sun;
-            g.fillRect(0, 0, W, H);
-          }
-
-          // Scattered foliage: leaves and moss specks.
-          const greens = ["#3f7d4e", "#57a066", "#2f5d3a", "#6fb87c", "#4a8a57"];
-          for (let i = 0; i < 160; i++) {
-            const x = Math.random() * W;
-            const y = Math.random() * H;
-            const color = greens[(Math.random() * greens.length) | 0];
-            g.globalAlpha = 0.10 + Math.random() * 0.18;
-            if (Math.random() < 0.5) {
-              const rx = 2 + Math.random() * 3;
-              const ry = 1 + Math.random() * 1.5;
-              g.save();
-              g.translate(x, y);
-              g.rotate(Math.random() * Math.PI);
-              g.fillStyle = color;
-              g.beginPath();
-              g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-              g.fill();
-              g.restore();
-            } else {
-              g.fillStyle = color;
-              g.beginPath();
-              g.arc(x, y, 1 + Math.random() * 1.8, 0, Math.PI * 2);
-              g.fill();
-            }
-          }
-          g.globalAlpha = 1;
-
-          // A few grass blades along the bottom.
-          g.strokeStyle = "rgba(90, 150, 90, 0.18)";
-          g.lineWidth = 1;
-          for (let i = 0; i < 40; i++) {
-            const x = Math.random() * W;
-            const baseY = H - Math.random() * 30;
-            const h = 8 + Math.random() * 18;
-            const lean = (Math.random() - 0.5) * 12;
-            g.beginPath();
-            g.moveTo(x, baseY);
-            g.quadraticCurveTo(x + lean * 0.5, baseY - h * 0.6, x + lean, baseY - h);
-            g.stroke();
-          }
-
-          // Vignette so the edges (and the snake) stay readable.
-          const vg = g.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, H * 0.72);
-          vg.addColorStop(0, "rgba(0, 0, 0, 0)");
-          vg.addColorStop(1, "rgba(0, 0, 0, 0.40)");
-          g.fillStyle = vg;
-          g.fillRect(0, 0, W, H);
+          // Paint the scene image cover-fit into the offscreen canvas.
+          const img = new Image();
+          img.onload = function () {
+            const scale = Math.max(W / img.width, H / img.height);
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            g.clearRect(0, 0, W, H);
+            g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+            shade(g);
+          };
+          img.onerror = function () {
+            /* keep the gradient fallback if the image can't be loaded */
+          };
+          img.src = "background.jpg";
 
           return bg;
         }
